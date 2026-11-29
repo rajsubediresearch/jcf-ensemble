@@ -1,0 +1,146 @@
+# JCF: Joint Calibration–Forecast ensemble weighting
+
+Raj Subedi and Gerardo Chowell, Georgia State University School of Public Health.
+
+JCF weights the members of a linear-pool ensemble by combining two kinds of skill: how well each member fits the **current** calibration window, and how well it **forecast** in the previous window. The member models are fitted and forecast with [QuantDiffForecast](https://github.com/gchowell/QuantDiffForecast-Toolbox) (Python version, `quantdiffforecast`). This repository holds the JCF layer on top of it: the weighting rule, the dataset designs, the scripts that fit, combine and score the members, the summaries and the simulation study. Everything is Python and open source.
+
+## Method
+
+For member $`i`$ in window $`w`$, let $`\mathrm{WIS}^{cal}_{i,w}`$ be its mean weighted interval score over the calibration window, and $`\mathrm{WIS}^{obs}_{i,w-1}`$ the mean WIS of its window $`w-1`$ forecast over the steps that **are already observed at window $`w`$'s forecast origin**. Then
+
+```math
+S_{i,w} = \lambda\,\mathrm{WIS}^{cal}_{i,w} + (1-\lambda)\,\mathrm{WIS}^{obs}_{i,w-1}, \qquad \omega_{i,w} = \frac{1/S_{i,w}}{\sum_j 1/S_{j,w}}.
+```
+
+- **λ = 1** is inverse calibration-WIS weighting (`ensemble_weights` type 2 in QuantDiffForecast); **λ = 0** weights by recent forecast skill only.
+- **No future data.** Origins are closer together than the horizon (shift $`s`$ < $`H`$), so only the first $`s`$ steps of the previous forecast are observed at the next origin; JCF scores the previous forecast over those steps only.
+- **Windows without a previous window** (the first window, and the first window of each season for ILI) use calibration-only weighting and are excluded from every summary (`has_prev = 0`).
+- **JCF-len** sets λ = W/(W+s), weighting every calibration point and every observed forecast point equally. **JCF-lamXXX-mM** averages the previous-forecast term over the last M windows ([`docs/analysis_plan.md`](docs/analysis_plan.md), section 5).
+
+**Rules compared** (all use only information available at the forecast origin): `EQUAL`, `AKAIKE` (fitted models only), `SELECT-CAL`, `SELECT-AICC`, `SELECT-PREV`, `JCF-lam000` … `JCF-lam100`, `JCF-len` and the multi-week variants. The best single member in hindsight is flagged as a reference, not an operational strategy.
+
+**Baselines as members.** In the `_withbase` runs, the flat and log-linear trend baselines (`baseline_forecast`) are ensemble members too. They have no in-sample fit, so their calibration term is their mean one-step-ahead WIS within the calibration window. Akaike weights cover the fitted models only.
+
+**Scoring.** Members, baselines and ensembles are all scored by one routine (`jcf.score`) from the exact quantiles of the weighted empirical predictive distribution, $`Q(p) = \inf\{x : F(x) \ge p\}`$. For an ensemble, $`F`$ is the exact linear pool of the members' draws, so scoring adds no Monte Carlo noise. Quantile levels and weights are those of the toolbox's WIS (α = 0.02, 0.05, 0.1, …, 0.9). Each member contributes the toolbox's predictive draws: B = 300 bootstrap refits × 20 observation-noise draws = 6,000 per member and window. Reported at every horizon h as means over forecast steps 1..h: WIS and its dispersion / underprediction / overprediction components (Bracher et al. 2021), MAE of the median, 95% coverage and width, and WIS relative to the flat baseline.
+
+**Comparisons.** Methods are compared with λ = 1 window by window on the log WIS ratio, with a Diebold–Mariano test using a HAC (Bartlett) variance and the Harvey–Leybourne–Newbold correction, lag $`L = \max(\lceil h/s \rceil - 1, \lfloor 4 (n/100)^{2/9} \rfloor)`$. The Wilcoxon signed-rank p-value is also reported but treats windows as independent. Each window is left out in turn as an influence check (`loo_*` columns).
+
+**Ranking persistence** (`jcf.analyze_persistence`): for each window, whether the member that forecast best on the previous window's observed steps is still best, the Spearman correlation between the two, the epidemic phase (growth, turning point, decline; `jcf.turning_points`) and the paired gain log(WIS λ=0 / WIS λ=1). Descriptive only.
+
+## Datasets
+
+| Key | Series | W | H | Shift | Windows | Models | Bootstrap noise |
+|---|---|---|---|---|---|---|---|
+| `flu` | US influenza hospital admissions (NHSN), weekly, Feb 2022 – Oct 2026 | 12 | 4 | 1 | 233 | GGM, GLM, RICH, GOMK | negative binomial* |
+| `covid` | US COVID-19 deaths, daily 7-day mean, Feb 2020 – May 2022 | 90 | 30 | 7 | 92 | GGM, GLM, RICH, GOMK | normal |
+| `covid42` | same, 42-day windows, same origins | 42 | 30 | 7 | 92 | GGM, GLM, RICH, GOMK | normal |
+| `ebola` | simulated Ebola scenario 1, weekly (pipeline check) | 20 | 4 | 4 | 6 | GLM, RICH, GOMK | normal |
+| `ili_nat`, `ili_r2`, `ili_r6`, `ili_r10` | weighted ILI (%), national and HHS Regions 2, 6, 10, seasons 2010/11–2018/19 | 12 | 4 | 1 | 190 each | GGM, GLM, RICH, GOMK | normal |
+| `ebola_sl` | Ebola, Sierra Leone 2014–15, weekly | 8 | 4 | 1 | 41 | GGM, GLM, RICH, GOMK | negative binomial* |
+| `mpox_us` | Mpox, USA 2022–23, weekly | 8 | 4 | 1 | 35 | GGM, GLM, RICH, GOMK | negative binomial* |
+| `measles_jal` | Measles, Jalisco (Mexico) 2025–26, weekly | 8 | 4 | 1 | 32 | GGM, GLM, RICH, GOMK | negative binomial* |
+
+All members are fitted by least squares (`method1 = 0`) to incidence (the increments of the cumulative state), with the first observation fixed as the initial value (`fixI0 = 1`), log-scale parameter search, the polish step, 10 start points (20 for `ebola`) and B = 300. Window w, model k uses seed `1 + 1000·w + k`, so results do not depend on run order or the number of workers. Bounds per dataset and model are in `src/jcf/datasets.py`.
+
+\* **Negative binomial** (`dist1 = 2`): bootstrap and predictive noise with VAR = factor × mean, where factor is the Pearson dispersion of the window's data around the fitted curve (`estimate_pearson_dispersion` in QuantDiffForecast). A window with factor ≤ 1 falls back to Poisson noise; the noise used is stored with each member (`dist1_boot`) and reported per window (`distUsed` in `results/<key>_ensembles.npz`).
+
+The ILI and outbreak datasets, design and predictions were fixed before any fits ([`docs/analysis_plan.md`](docs/analysis_plan.md)); `data_prep/prepare_new_datasets.py` builds the ILI series.
+
+## Results
+
+Full results against the pre-specified plan: [`docs/results.md`](docs/results.md). In brief (JCF λ = 0 against λ = 1, geometric-mean WIS ratio at the longest horizon; below 1 = forecast-skill weighting better):
+
+| Dataset | Models only | + baselines |
+|---|---|---|
+| NHSN flu | 0.93 (p < 0.001) | 0.85 (p < 0.001) |
+| ILI national / R2 / R6 / R10 | 0.94 / 0.98 / 0.98 / 0.97 | 0.87 / 0.93 / 0.87 / 0.94 (all p < 0.001) |
+| COVID-19, 90-day windows | 0.94 (p = 0.07; 0.92 at h = 7, p = 0.007) | 0.98 (p = 0.40) |
+| COVID-19, 42-day windows | 1.02 (p = 0.48) | 1.00 (p = 0.86) |
+| Ebola SL / mpox / measles | 1.02 / 0.98 / 0.96 (none significant) | 0.99 / 0.92 / 0.94 (none significant) |
+
+Forecast-skill weighting helps where the members' relative skill persists between forecast origins (recurrent seasonal data), and not where rankings change quickly (multi-wave COVID-19, near single peaks). The window-level persistence analysis and the Tier A simulation support this explanation.
+
+## Install
+
+Python 3.9 or later. From the repository folder:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[test]"        # installs jcf and the pinned quantdiffforecast version
+python -m pytest -q              # 19 checks, a few seconds
+```
+
+To use an existing environment that already has `quantdiffforecast` (for example the qdf-python venv), `pip install -e ".[test]"` inside it installs only what is missing.
+
+## Running
+
+```bash
+python scripts/run_dataset.py ebola --smoke       # 3 windows, B = 10: a quick end-to-end test (tag _smoke)
+python scripts/run_dataset.py ebola               # full run of one dataset
+python scripts/run_dataset.py flu covid covid42   # several datasets in turn
+python scripts/run_dataset.py all                 # every dataset
+python scripts/run_dataset.py flu --no-fit        # re-score from saved member fits (new rules, new summaries)
+python scripts/run_sim_tierA.py                   # Tier A simulation (72 scenarios x 20 replicates)
+```
+
+Options: `--windows 1-20`, `--B 100`, `--starts 5`, `--jobs 10` (bootstrap workers; default all cores), `--seed`, `--no-plot`. For each dataset the pipeline fits the members, then for models only and with baselines builds the ensembles, the summary and the persistence analysis. Member fits already on disk are skipped, so a stopped run can be restarted. One status line per step goes to `results/logs/status.txt` and toolbox warnings to `results/logs/<key>_members_warnings.log`.
+
+From Python:
+
+```python
+import jcf
+D = jcf.dataset("flu")
+jcf.run_members(D, windows=range(1, 21))
+T, E = jcf.score_dataset(D, add_baselines=True, windows=range(1, 21))
+```
+
+## Outputs
+
+| File | Contents |
+|---|---|
+| `members/<key>/<MODEL>-tstart-<t>.npz` | one fitted member: predictive draws (float32), AICc, data, point estimate, bootstrap noise used, fit time. Not in git (large); regenerate with the scripts. |
+| `results/<key>[_withbase]_scores.csv` | one row per window × method × horizon: WIS and components, MAE, coverage, width, calibration WIS, weights, relative WIS |
+| `results/<key>[_withbase]_ensembles.npz` | weights by window and rule, JCF inputs (WISCall, WISFobs), AICc, noise used |
+| `results/<key>[_withbase]_summary.csv` | per horizon and method: means, geometric-mean ratios, DM and signed-rank p, leave-one-out range, rank |
+| `results/<key>[_withbase]_persistence_*.csv` | ranking persistence by window and by group |
+| `results/*.png` | λ curve, weights over time, WIS by window, persistence figure |
+| `results/sim_tierA_*.csv`, `sim_tierA.png` | Tier A simulation |
+
+## Layout
+
+```
+src/jcf/
+  datasets.py     dataset designs and the toolbox options for each member
+  models.py       RICH and GOMK (GGM and GLM come from quantdiffforecast)
+  members.py      fit and save every (window, model); load them back
+  score.py        exact WIS of a weighted empirical (linear-pool) distribution
+  weights.py      JCF weights, selection and Akaike rules
+  ensembles.py    build and score every rule over all windows
+  summarize.py    summary tables and figures
+  persistence.py  ranking persistence and epidemic phase
+  stats.py        Diebold-Mariano (HAC, HLN), signed-rank, turning points
+  sim_tierA.py    Tier A member-skill simulation
+  pipeline.py     one dataset end to end
+scripts/          command-line entry points
+tests/            pytest checks
+data/             input series and date files
+docs/             analysis plan (pre-specified predictions, change log) and results
+data_prep/        building the ILI series; summary forest plot
+```
+
+## Toolbox version
+
+`pyproject.toml` pins `quantdiffforecast` to a commit of the toolbox repository (currently `8731b0e`, 27-Nov-2026). To move to a newer toolbox version, change the hash, `pip install -e .` again, run the tests and a smoke run, then re-run the datasets; record the change in the analysis plan's change log. Cite the commit used for the reported results.
+
+## History
+
+JCF was first implemented in MATLAB on the MATLAB QuantDiffForecast toolbox of 9-Nov-2026 (private repository `JCF`). This repository replaces it. The scoring and weighting code was checked against the MATLAB version: run on the MATLAB member draws, it reproduces every member and ensemble score and every weight of the MATLAB Ebola run to about 1e-14. The member fits now come from the current toolbox, which differs from the 9-Nov version in ways that change results: the negative-binomial noise factor (Pearson dispersion around the fitted curve, replacing the binned variance-to-mean ratio) and the effective sample size with `fixI0 = 1` (n − 1 in AICc and the normal-noise variance). All results are therefore regenerated here; the MATLAB results are not carried over.
+
+## References
+
+- Bracher J, Ray EL, Gneiting T, Reich NG. Evaluating epidemic forecasts in an interval format. *PLoS Comput Biol* 2021;17:e1008618.
+- Chowell G, Bleichrodt A, Luo R. Parameter estimation and forecasting with quantified uncertainty for ordinary differential equation models using QuantDiffForecast. *Stat Med* 2024;43:1826–1848.
+- Diebold FX, Mariano RS. Comparing predictive accuracy. *J Bus Econ Stat* 1995;13:253–263.
+- Harvey D, Leybourne S, Newbold P. Testing the equality of prediction mean squared errors. *Int J Forecast* 1997;13:281–291.
+- Ray EL, Reich NG. Prediction of infectious disease epidemics via weighted density ensembles. *PLoS Comput Biol* 2018;14:e1005910.

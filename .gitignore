@@ -1,0 +1,15 @@
+# Member fits (large; regenerate with scripts/run_dataset.py)
+members/
+
+# Logs and smoke-test outputs
+results/logs/
+results/_tmp/
+results/run_all.log
+results/*_smoke*
+
+# Python / editors / macOS
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+.DS_Store
