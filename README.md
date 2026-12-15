@@ -21,6 +21,8 @@ S_{i,w} = \lambda\,\mathrm{WIS}^{cal}_{i,w} + (1-\lambda)\,\mathrm{WIS}^{obs}_{i
 
 **Baselines as members.** In the `_withbase` runs, the flat and log-linear trend baselines (`baseline_forecast`) are ensemble members too. They have no in-sample fit, so their calibration term is their mean one-step-ahead WIS within the calibration window. Akaike weights cover the fitted models only.
 
+**Flat baseline.** The main analyses use the forecast-hub style flat baseline: the last value plus sums of resampled, symmetrised past one-step changes (`baseline_forecast(..., "flat_legacy")`, the toolbox's `flat` before version 2.2.0). It is also the denominator of every relative WIS. Since version 2.2.0 the toolbox's default `flat` is an empirical baseline: the last value plus symmetric historical errors of the persistence forecast at each lead. It needs at least 6 calibration points (with 8-week windows its one-step calibration term rests on 2 steps). It is reported as a sensitivity analysis (`_withbase_empflat`). The baseline type is set explicitly in `jcf/ensembles.py`, so a toolbox change cannot switch it silently.
+
 **Scoring.** Members, baselines and ensembles are all scored by one routine (`jcf.score`) from the exact quantiles of the weighted empirical predictive distribution, $`Q(p) = \inf\{x : F(x) \ge p\}`$. For an ensemble, $`F`$ is the exact linear pool of the members' draws, so scoring adds no Monte Carlo noise. Quantile levels and weights are those of the toolbox's WIS (α = 0.02, 0.05, 0.1, …, 0.9). Each member contributes the toolbox's predictive draws: B = 300 bootstrap refits × 20 observation-noise draws = 6,000 per member and window. Reported at every horizon h as means over forecast steps 1..h: WIS and its dispersion / underprediction / overprediction components (Bracher et al. 2021), MAE of the median, 95% coverage and width, and WIS relative to the flat baseline.
 
 **Comparisons.** Methods are compared with λ = 1 window by window on the log WIS ratio, with a Diebold–Mariano test using a HAC (Bartlett) variance and the Harvey–Leybourne–Newbold correction, lag $`L = \max(\lceil h/s \rceil - 1, \lfloor 4 (n/100)^{2/9} \rfloor)`$. The Wilcoxon signed-rank p-value is also reported but treats windows as independent. Each window is left out in turn as an influence check (`loo_*` columns).
@@ -48,7 +50,7 @@ The ILI and outbreak datasets, design and predictions were fixed before any fits
 
 ## Results
 
-Full results against the pre-specified plan: [`docs/results.md`](docs/results.md). In brief (JCF λ = 0 against λ = 1, geometric-mean WIS ratio at the longest horizon; below 1 = forecast-skill weighting better):
+Full results against the pre-specified plan: [`docs/results.md`](docs/results.md). The numbers below are from the 29-Nov-2026 run (toolbox `8731b0e`) and will be updated after the re-run with version 2.2.0. In brief (JCF λ = 0 against λ = 1, geometric-mean WIS ratio at the longest horizon; below 1 = forecast-skill weighting better):
 
 | Dataset | Models only | + baselines |
 |---|---|---|
@@ -84,7 +86,7 @@ python scripts/run_dataset.py flu --no-fit        # re-score from saved member f
 python scripts/run_sim_tierA.py                   # Tier A simulation (72 scenarios x 20 replicates)
 ```
 
-Options: `--windows 1-20`, `--B 100`, `--starts 5`, `--jobs 10` (bootstrap workers; default all cores), `--seed`, `--no-plot`. For each dataset the pipeline fits the members, then for models only and with baselines builds the ensembles, the summary and the persistence analysis. Member fits already on disk are skipped, so a stopped run can be restarted. One status line per step goes to `results/logs/status.txt` and toolbox warnings to `results/logs/<key>_members_warnings.log`.
+Options: `--windows 1-20`, `--B 100`, `--starts 5`, `--jobs 10` (bootstrap workers; default all cores), `--seed`, `--no-plot`. For each dataset the pipeline fits the members, then builds the ensembles, the summary and the persistence analysis for three variants: models only (primary), with the baselines as members (secondary) and with the empirical flat baseline (sensitivity). Member fits already on disk are skipped, so a stopped run can be restarted. Each member file records the `quantdiffforecast` version that fitted it: fits from another version are refitted automatically and are never mixed into the ensembles. One status line per step goes to `results/logs/status.txt` and toolbox warnings to `results/logs/<key>_members_warnings.log`.
 
 From Python:
 
@@ -100,10 +102,10 @@ T, E = jcf.score_dataset(D, add_baselines=True, windows=range(1, 21))
 | File | Contents |
 |---|---|
 | `members/<key>/<MODEL>-tstart-<t>.npz` | one fitted member: predictive draws (float32), AICc, data, point estimate, bootstrap noise used, fit time. Not in git (large); regenerate with the scripts. |
-| `results/<key>[_withbase]_scores.csv` | one row per window × method × horizon: WIS and components, MAE, coverage, width, calibration WIS, weights, relative WIS |
-| `results/<key>[_withbase]_ensembles.npz` | weights by window and rule, JCF inputs (WISCall, WISFobs), AICc, noise used |
-| `results/<key>[_withbase]_summary.csv` | per horizon and method: means, geometric-mean ratios, DM and signed-rank p, leave-one-out range, rank |
-| `results/<key>[_withbase]_persistence_*.csv` | ranking persistence by window and by group |
+| `results/<key>[_withbase[_empflat]]_scores.csv` | one row per window × method × horizon: WIS and components, MAE, coverage, width, calibration WIS, weights, relative WIS |
+| `results/<key>[_withbase[_empflat]]_ensembles.npz` | weights by window and rule, JCF inputs (WISCall, WISFobs), AICc, noise used, baseline types, toolbox version |
+| `results/<key>[_withbase[_empflat]]_summary.csv` | per horizon and method: means, geometric-mean ratios, DM and signed-rank p, leave-one-out range, rank |
+| `results/<key>[_withbase[_empflat]]_persistence_*.csv` | ranking persistence by window and by group |
 | `results/*.png` | λ curve, weights over time, WIS by window, persistence figure |
 | `results/sim_tierA_*.csv`, `sim_tierA.png` | Tier A simulation |
 
@@ -131,7 +133,18 @@ data_prep/        building the ILI series; summary forest plot
 
 ## Toolbox version
 
-`pyproject.toml` pins `quantdiffforecast` to a commit of the toolbox repository (currently `8731b0e`, 27-Nov-2026). To move to a newer toolbox version, change the hash, `pip install -e .` again, run the tests and a smoke run, then re-run the datasets; record the change in the analysis plan's change log. Cite the commit used for the reported results.
+`pyproject.toml` pins `quantdiffforecast` to a commit of the toolbox repository: currently version 2.2.0, commit `3f0dc10` (14-Dec-2026). To move to a newer toolbox version:
+
+1. Change the hash in `pyproject.toml` and run `pip install -e ".[test]"`.
+2. Read the toolbox's changes for anything JCF uses: the fit and noise options in `datasets.py`, `run_forecasting` and its result fields in `members.py`, and `baseline_forecast` in `ensembles.py`.
+3. Run `python -m pytest -q` and `python scripts/run_dataset.py all --smoke`.
+4. Re-run the datasets. Member fits from the old version are refitted automatically.
+5. Record the change in the analysis plan's change log, and cite the commit used for the reported results.
+
+| Toolbox | JCF | Notes |
+|---|---|---|
+| 0.1.1, `8731b0e` (27-Nov-2026) | 0.1.0 | first Python run, results of 29-Nov-2026 |
+| 2.2.0, `3f0dc10` (14-Dec-2026) | 0.2.0 | with `fixI0 = 1` the first point is conditioned on in the fit and in the bootstrap and predictive draws; ODE tolerances 1e-8 / 1e-10; NB noise falls back to Poisson element by element; the toolbox's `flat` baseline redefined (JCF keeps `flat_legacy`, identical to the former `flat`) |
 
 ## History
 

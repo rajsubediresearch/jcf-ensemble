@@ -105,3 +105,34 @@ def test_turning_points():
     pk, tr = turning_points(y, 5, 0.25, 0.10)
     assert pk == [31, 86]                                # 1-based rows
     assert len(tr) == 1 and 50 < tr[0] < 70
+
+
+# ---- baselines and toolbox version (toolbox >= 2.2.0) -----------------------------------
+def test_flat_baseline_variants():
+    from jcf.ensembles import _baseline, base_types, one_step_wis
+    assert base_types("legacy") == ("flat_legacy", "trend")
+    assert base_types("empirical") == ("flat", "trend")
+    y = np.loadtxt(DATA / "measles-jalisco-2025-weekly.txt", ndmin=2)[:8]
+    calib = np.column_stack([np.arange(8), y[:, 1]])
+    for kind in ("flat_legacy", "trend", "flat"):
+        d = _baseline(calib, 4, kind, 600, 1)
+        assert d.shape == (12, 600) and np.all(np.isfinite(d))
+    # the empirical flat needs 6 or more calibration points; the legacy flat 3
+    assert np.all(np.isnan(_baseline(calib[:5], 1, "flat", 100, 1)[5:]))
+    v, nlegacy = one_step_wis(calib, "flat_legacy", 1)
+    v2, nemp = one_step_wis(calib, "flat", 1)
+    assert nlegacy == 5 and nemp == 2 and np.isfinite(v) and np.isfinite(v2)
+
+
+def test_members_from_another_toolbox_version_are_refused(tmp_path, monkeypatch):
+    import jcf.paths
+    from jcf import members
+    monkeypatch.setattr(jcf.paths, "MEMBERS", tmp_path)
+    D = dataset("ebola")
+    for mk in D["models"]:
+        members.save_member(members.member_path(D, mk, D["tstarts"][0]),
+                            dict(forecast2=np.zeros((24, 2)), AICc=1.0, n=20, qdf_version="0.0.1"))
+    assert not members.is_current(members.member_path(D, "GLM", D["tstarts"][0]))
+    with pytest.raises(RuntimeError, match="quantdiffforecast 0.0.1"):
+        members.load_members(D, windows=[1])
+    assert members.QDF_VERSION == q.__version__ and members.QDF_ODE_PROFILE

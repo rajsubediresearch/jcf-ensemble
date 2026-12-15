@@ -34,27 +34,49 @@ from .paths import results_dir
 from .score import score, score_prep
 from .weights import akaike, jcf_weights, one_hot
 
-BASE_TYPES = ("flat", "trend")
 BASE_NAMES = ("BASE-FLAT", "BASE-TREND")
+# Flat baseline variants of quantdiffforecast.baseline_forecast (toolbox >= 2.2.0):
+#   "legacy"    : 'flat_legacy', last value plus sums of resampled, symmetrised past
+#                 one-step changes (forecast-hub style; the pre-specified main analysis)
+#   "empirical" : 'flat', last value plus symmetric historical errors of the persistence
+#                 forecast at each lead (toolbox default since 2.2.0; sensitivity analysis).
+#                 Needs at least 5 past errors at a lead, i.e. 6 or more calibration points.
+FLAT_TYPES = {"legacy": "flat_legacy", "empirical": "flat"}
 COLUMNS = ["dataset", "window", "tstart", "origin_t", "origin_date", "has_prev", "method", "type",
            "lambda", "h", "WIS", "WIS_disp", "WIS_under", "WIS_over", "MAE", "Cov95", "Width95",
            "WIS_calib", "weights"]
 
 
+def base_types(flat="legacy"):
+    if flat not in FLAT_TYPES:
+        raise ValueError(f"flat must be one of {sorted(FLAT_TYPES)}, got {flat!r}")
+    return (FLAT_TYPES[flat], "trend")
+
+
 def _baseline(calib, H, kind, Nd, seed):
-    d, _ = q.baseline_forecast(calib, H, kind, Nd, seed)
+    """(n+H) x Nd baseline draws; rows the baseline cannot forecast are NaN."""
+    if kind == "flat":
+        d, _ = q.baseline_forecast(calib, H, "flat", Nd, seed, window=1)
+    else:
+        d, _ = q.baseline_forecast(calib, H, kind, Nd, seed)
     return d[:, :Nd]
 
 
 def one_step_wis(calib, kind, seed):
-    """Mean one-step-ahead WIS of a baseline over the calibration window."""
+    """Mean one-step-ahead WIS of a baseline over the calibration window: for every
+    calibration point t >= 3 (1-based) with a baseline forecast, the baseline is built
+    from points 1..t and scored on point t+1. Stands in for the calibration WIS of
+    members that have no in-sample fit. Returns (mean, number of steps scored)."""
     n = calib.shape[0]
     out = []
-    for t in range(3, n):                       # MATLAB t = 3..n-1, 1-based
+    for t in range(3, n):
         d = _baseline(calib[:t, :], 1, kind, 1000, seed)
-        R = score(score_prep(d[t:t + 1, :]), np.ones(d.shape[1]) / d.shape[1], calib[t:t + 1, 1], 0, 1)
+        row = d[t:t + 1, :]
+        if not np.all(np.isfinite(row)):          # too little history for this baseline
+            continue
+        R = score(score_prep(row), np.ones(d.shape[1]) / d.shape[1], calib[t:t + 1, 1], 0, 1)
         out.append(R["WISF"][0])
-    return float(np.nanmean(out))
+    return (float(np.mean(out)) if out else np.nan), len(out)
 
 
 def _rules(D, lambdas, length, multiweek):
@@ -76,8 +98,10 @@ def _score_rows(base, name, typ, lam, R, WISC, wstr):
 
 def run_ensembles(D, members, lambdas=(0, 0.25, 0.5, 0.75, 1), length=True, seed=1,
                   add_baselines=False, multiweek=((0, 2), (0, 4), (0.5, 2), (0.5, 4)), windows=None,
-                  verbose=True):
-    """members[w][model_key] -> member dict, for 1-based windows w. Returns (table, extras)."""
+                  flat="legacy", verbose=True):
+    """members[w][model_key] -> member dict, for 1-based windows w. Returns (table, extras).
+    flat selects the flat baseline ('legacy' or 'empirical', see FLAT_TYPES)."""
+    btypes = base_types(flat)
     H, W = D["H"], D["W"]
     s = min(D["shift"], H)
     Km = len(D["models"])
@@ -92,6 +116,7 @@ def run_ensembles(D, members, lambdas=(0, 0.25, 0.5, 0.75, 1), length=True, seed
     distUsed = np.full((nW, Km), np.nan)
     weights = np.full((nW, K, len(rules)), np.nan)
     has_prev_all = np.zeros(nW, bool)
+    oneStepN = np.zeros((nW, 2), int)
     rows = []
     prevR, prevW, chain = None, None, 0
     dates = origin_dates(D)
@@ -111,7 +136,10 @@ def run_ensembles(D, members, lambdas=(0, 0.25, 0.5, 0.75, 1), length=True, seed
         calib = dl[:n, :]
         yv = dl[:n + H, 1]
         Nd = curves[0].shape[1]
-        bdraws = [_baseline(calib, H, b, Nd, seed) for b in BASE_TYPES]
+        bdraws = [_baseline(calib, H, b, Nd, seed) for b in btypes]
+        for b, d in zip(btypes, bdraws):
+            if not np.all(np.isfinite(d[:n + H])):
+                raise ValueError(f"window {w}: baseline {b!r} has no forecast from {n} calibration points")
         if add_baselines:
             curves += bdraws
 
@@ -121,8 +149,10 @@ def run_ensembles(D, members, lambdas=(0, 0.25, 0.5, 0.75, 1), length=True, seed
             Rm.append(score(score_prep(c[:n + H, :]), np.ones(c.shape[1]) / c.shape[1], yv, n, H))
             WISCall[iw, k] = Rm[k]["WISC"]
         Rb, bcal = [], []
-        for b, kind in enumerate(BASE_TYPES):
-            bcal.append(one_step_wis(calib, kind, seed))
+        for b, kind in enumerate(btypes):
+            v, nstep = one_step_wis(calib, kind, seed)
+            bcal.append(v)
+            oneStepN[iw, b] = nstep
             if add_baselines:
                 Rb.append(Rm[Km + b])
                 WISCall[iw, Km + b] = bcal[b]
@@ -188,19 +218,26 @@ def run_ensembles(D, members, lambdas=(0, 0.25, 0.5, 0.75, 1), length=True, seed
     extras = dict(weights=weights, rule_names=np.array([r["name"] for r in rules]),
                   rule_lambda=np.array([r["lam"] for r in rules]), members=np.array(member_names),
                   windows=np.array(win), has_prev=has_prev_all, WISCall=WISCall, WISFobs=WISFobs,
-                  AICcAll=AICcAll, distUsed=distUsed, s=s, lamLen=W / (W + s))
+                  AICcAll=AICcAll, distUsed=distUsed, s=s, lamLen=W / (W + s),
+                  flat=flat, baseline_types=np.array(btypes), baseline_onestep_n=oneStepN,
+                  qdf_version=q.__version__)
     return T, extras
 
 
-def score_dataset(D, add_baselines=False, tag=None, windows=None, member_tag="", seed=1, verbose=True, **kw):
+def default_tag(add_baselines, flat="legacy"):
+    return ("_withbase" if add_baselines else "") + ("_empflat" if flat == "empirical" else "")
+
+
+def score_dataset(D, add_baselines=False, tag=None, windows=None, member_tag="", seed=1, flat="legacy",
+                  verbose=True, **kw):
     """Load the member fits, build every ensemble and write
     results/<key><tag>_scores.csv and results/<key><tag>_ensembles.npz.
-    tag defaults to '' (models only) or '_withbase'."""
+    tag defaults to '' (models only), '_withbase', or '_withbase_empflat' (empirical flat)."""
     if tag is None:
-        tag = "_withbase" if add_baselines else ""
+        tag = default_tag(add_baselines, flat)
     members = load_members(D, windows=windows, tag=member_tag)
     T, E = run_ensembles(D, members, add_baselines=add_baselines, windows=windows, seed=seed,
-                         verbose=verbose, **kw)
+                         flat=flat, verbose=verbose, **kw)
     out = results_dir()
     T.to_csv(out / f"{D['key']}{tag}_scores.csv", index=False)
     np.savez(out / f"{D['key']}{tag}_ensembles.npz", **E)

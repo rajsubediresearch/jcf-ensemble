@@ -1,5 +1,7 @@
 # JCF results (Python, current QuantDiffForecast)
 
+> **Superseded on 15-Dec-2026:** these are the results of the 29-Nov-2026 run with toolbox commit `8731b0e`. The analyses are being re-run with quantdiffforecast 2.2.0 (commit `3f0dc10`); see the change log in [`analysis_plan.md`](analysis_plan.md). This file will be replaced with the new results.
+
 Run 28–29 Nov 2026 on a Mac mini M6 (`scripts/run_dataset.py all`, then `scripts/run_sim_tierA.py`). All 77 pipeline steps finished OK. The toolbox is `quantdiffforecast` at commit `8731b0e` (27 Nov 2026). The plan, with its datasets, comparisons and predictions, is [`analysis_plan.md`](analysis_plan.md); the change-log entry of 28 Nov 2026 records the move to Python and the reason for re-running.
 
 **Run time.** 5,158 member fits (B = 300 each) took 6.0 hours, about 4 s per fit on average: flu 84 min, each ILI location 44–47 min, covid 34 min, covid42 31 min, each outbreak 8–11 min, ebola 1.4 min. Building and scoring all ensembles took under 10 minutes; the Tier A simulation took 3 minutes. For comparison, the Ebola fits took about 30 s each in the MATLAB version on the same machine.

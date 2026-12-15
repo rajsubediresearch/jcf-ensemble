@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "jcf"
-version = "0.1.0"
+version = "0.2.0"
 description = "Joint Calibration-Forecast (JCF) ensemble weighting for epidemic forecasts, on the Python QuantDiffForecast"
 readme = "README.md"
 requires-python = ">=3.9"
 authors = [{ name = "Raj Subedi" }, { name = "Gerardo Chowell" }]
 dependencies = [
     # Pinned toolbox version: update the commit hash deliberately, then re-run.
-    "quantdiffforecast @ git+https://github.com/gchowell/QuantDiffForecast-Toolbox.git@8731b0e06c4e9378796d09537c6d3c620093517e#subdirectory=python",
+    "quantdiffforecast @ git+https://github.com/gchowell/QuantDiffForecast-Toolbox.git@3f0dc104e2693b82d02155abed574f68333de767#subdirectory=python",
     "numpy>=1.22", "scipy>=1.9", "pandas>=1.4", "matplotlib>=3.5", "joblib>=1.1",
 ]
 
