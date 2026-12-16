@@ -50,7 +50,7 @@ The ILI and outbreak datasets, design and predictions were fixed before any fits
 
 ## Results
 
-Full results against the pre-specified plan: [`docs/results.md`](docs/results.md). The numbers below are from the 29-Nov-2026 run (toolbox `8731b0e`) and will be updated after the re-run with version 2.2.0. In brief (JCF λ = 0 against λ = 1, geometric-mean WIS ratio at the longest horizon; below 1 = forecast-skill weighting better):
+Full results against the pre-specified plan: [`docs/results.md`](docs/results.md) (run of 15–16 Dec 2026, quantdiffforecast 2.2.0). In brief (JCF λ = 0 against λ = 1, geometric-mean WIS ratio at the longest horizon; below 1 = forecast-skill weighting better):
 
 | Dataset | Models only | + baselines |
 |---|---|---|
@@ -60,7 +60,7 @@ Full results against the pre-specified plan: [`docs/results.md`](docs/results.md
 | COVID-19, 42-day windows | 1.02 (p = 0.48) | 1.00 (p = 0.86) |
 | Ebola SL / mpox / measles | 1.02 / 0.98 / 0.96 (none significant) | 0.99 / 0.92 / 0.94 (none significant) |
 
-Forecast-skill weighting helps where the members' relative skill persists between forecast origins (recurrent seasonal data), and not where rankings change quickly (multi-wave COVID-19, near single peaks). The window-level persistence analysis and the Tier A simulation support this explanation.
+Forecast-skill weighting helps where the members' relative skill persists between forecast origins (recurrent seasonal data), and not where rankings change quickly (multi-wave COVID-19, near single peaks). The window-level persistence analysis and the Tier A simulation support this explanation. The results are unchanged by the toolbox update from `8731b0e` to 2.2.0 (ratios within 0.003) and by using the toolbox's empirical flat baseline instead of the forecast-hub style one (within 0.02).
 
 ## Install
 
@@ -144,7 +144,7 @@ data_prep/        building the ILI series; summary forest plot
 | Toolbox | JCF | Notes |
 |---|---|---|
 | 0.1.1, `8731b0e` (27-Nov-2026) | 0.1.0 | first Python run, results of 29-Nov-2026 |
-| 2.2.0, `3f0dc10` (14-Dec-2026) | 0.2.0 | with `fixI0 = 1` the first point is conditioned on in the fit and in the bootstrap and predictive draws; ODE tolerances 1e-8 / 1e-10; NB noise falls back to Poisson element by element; the toolbox's `flat` baseline redefined (JCF keeps `flat_legacy`, identical to the former `flat`) |
+| 2.2.0, `3f0dc10` (14-Dec-2026) | 0.2.0 | results of 15–16-Dec-2026; with `fixI0 = 1` the first point is conditioned on in the fit and in the bootstrap and predictive draws; ODE tolerances 1e-8 / 1e-10; NB noise falls back to Poisson element by element; the toolbox's `flat` baseline redefined (JCF keeps `flat_legacy`, identical to the former `flat`) |
 
 ## History
 
