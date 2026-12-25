@@ -1,7 +1,7 @@
 group,nWindows,mean_rho,pct_stays_best,gmean_ratio_lam0_vs_lam1_H,pct_lam0_better_H,gmean_ratio_lam0_vs_lam1_s,spearman_rho_vs_gain,p_rho_vs_gain,dataset
-all,5,-0.25999999999999995,0.0,1.0661187682741502,40.0,1.0661187682741502,-0.5642880936468347,0.3217233358243003,ebola_withbase_empflat
+all,5,-0.25999999999999995,0.0,1.0661664123153787,40.0,1.0661664123153787,-0.5642880936468347,0.3217233358243003,ebola_withbase_empflat
 phase=growth,0,,,,,,,,ebola_withbase_empflat
-phase=turning,1,-0.7,0.0,1.0478281894087988,0.0,1.0478281894087988,,,ebola_withbase_empflat
-phase=decline,4,-0.15,0.0,1.0707410836436748,50.0,1.0707410836436748,,,ebola_withbase_empflat
+phase=turning,1,-0.7,0.0,1.0485130098100042,0.0,1.0485130098100042,,,ebola_withbase_empflat
+phase=decline,4,-0.15,0.0,1.0706260100495004,50.0,1.0706260100495004,,,ebola_withbase_empflat
 stays_best,0,,,,,,,,ebola_withbase_empflat
-best_changes,5,-0.25999999999999995,0.0,1.0661187682741502,40.0,1.0661187682741502,,,ebola_withbase_empflat
+best_changes,5,-0.25999999999999995,0.0,1.0661664123153787,40.0,1.0661664123153787,,,ebola_withbase_empflat
