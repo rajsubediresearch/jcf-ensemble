@@ -11,7 +11,7 @@ requires-python = ">=3.9"
 authors = [{ name = "Raj Subedi" }, { name = "Gerardo Chowell" }]
 dependencies = [
     # Pinned toolbox version: update the commit hash deliberately, then re-run.
-    "quantdiffforecast @ git+https://github.com/gchowell/QuantDiffForecast-Toolbox.git@3f0dc104e2693b82d02155abed574f68333de767#subdirectory=python",
+    "quantdiffforecast @ git+https://github.com/gchowell/QuantDiffForecast-Toolbox.git@7227b092db311b3a2a5ed1b6c78f9ff50c44fd01#subdirectory=python",
     "numpy>=1.22", "scipy>=1.9", "pandas>=1.4", "matplotlib>=3.5", "joblib>=1.1",
 ]
 
