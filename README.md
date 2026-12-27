@@ -97,6 +97,10 @@ jcf.run_members(D, windows=range(1, 21))
 T, E = jcf.score_dataset(D, add_baselines=True, windows=range(1, 21))
 ```
 
+## R version
+
+The [`r/`](r) folder has the same pipeline in R, with the members fitted by [quantdiffforecast-r](https://github.com/rajsubediresearch/quantdiffforecast-r). It uses the data in this repository and reproduces the published results with separate code; its [README](r/README.md) has the steps and the comparison. The published results are those of the Python code.
+
 ## Outputs
 
 | File | Contents |
@@ -125,6 +129,7 @@ src/jcf/
   sim_tierA.py    Tier A member-skill simulation
   pipeline.py     one dataset end to end
 scripts/          command-line entry points
+r/                the pipeline in R
 tests/            pytest checks
 data/             input series and date files
 docs/             analysis plan (pre-specified predictions, change log) and results
