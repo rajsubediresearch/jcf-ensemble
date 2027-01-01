@@ -1,0 +1,7 @@
+"dataset","group","nWindows","mean_rho","pct_stays_best","gmean_ratio_lam0_vs_lam1_H","pct_lam0_better_H","gmean_ratio_lam0_vs_lam1_s","spearman_rho_vs_gain","p_rho_vs_gain"
+"mpox_us","all",34,0.747058823529412,76.4705882352941,0.982685499774966,58.8235294117647,0.965298564220454,-0.34631957193459,0.0448122521544402
+"mpox_us","phase=growth",0,NA,NA,NA,NA,NA,NA,NA
+"mpox_us","phase=turning",5,-0.08,20,1.1491939166964,20,0.993833401739948,NA,NA
+"mpox_us","phase=decline",29,0.889655172413793,86.2068965517241,0.956520032834554,65.5172413793103,0.960462234942563,NA,NA
+"mpox_us","stays_best",26,0.938461538461538,100,0.940878636590419,73.0769230769231,0.945369683929088,NA,NA
+"mpox_us","best_changes",8,0.125,0,1.13182062360635,12.5,1.03301499188438,NA,NA

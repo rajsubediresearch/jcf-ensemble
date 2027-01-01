@@ -2,8 +2,8 @@
 
 The JCF ensemble weighting of this repository in R. The members are fitted with
 [quantdiffforecast-r](https://github.com/rajsubediresearch/quantdiffforecast-r), an R version of
-[QuantDiffForecast](https://github.com/gchowell/QuantDiffForecast-Toolbox). The published results come from the Python code in `../src`; this folder
-reproduces them with separate code. It uses the same data (`../data`) and designs. No R packages are needed, only a C compiler.
+[QuantDiffForecast](https://github.com/gchowell/QuantDiffForecast-Toolbox). This is the main version of the analysis. The Python code in `../src`,
+with the original toolbox, is the independent check. Both use the same data (`../data`) and designs. No R packages are needed, only a C compiler.
 
 ## Steps
 
@@ -17,9 +17,16 @@ Rscript scripts/run_dataset.R ebola
 Rscript scripts/check_against_python.R full ebola
 ```
 
-Datasets: `ebola covid covid42 flu ili_nat ili_r2 ili_r6 ili_r10 ebola_sl mpox_us measles_jal`, or `all`.
-Options: `--smoke` (3 windows, B = 10), `--windows=1-20 --B=100 --starts=5 --cores=10 --no-fit`. Fits go to `members/`, tables and plots to `results/`
-(neither is on GitHub). Finished fits are reused if the toolbox version, B, starts and seed are the same.
+Datasets: `ebola covid covid42 flu ili_nat ili_r2 ili_r6 ili_r10 ebola_sl mpox_us measles_jal`, or `all` (26 minutes on a Mac mini M6).
+Options: `--smoke` (3 windows, B = 10), `--windows=1-20 --B=100 --starts=5 --cores=10 --no-fit --seed=2`. Fits go to `members/` (not on GitHub), tables and
+plots to `results/` (on GitHub, without the large `_scores.csv` files). Finished fits are reused if the toolbox version, B, starts and seed are the same.
+
+| Script | Use |
+| --- | --- |
+| `scripts/run_dataset.R` | fits, ensembles, summary and ranking persistence for one or more datasets |
+| `scripts/run_simulation.R` | Tier A simulation (72 scenarios, 20 replicates) |
+| `scripts/compare_seeds.R` | range of the main result over the runs with `--seed=2`, `--seed=3`, ... |
+| `scripts/check_against_python.R` | comparison with the Python results |
 
 `Rscript scripts/check_against_python.R layer ebola` scores the member fits saved by Python with the R code. It needs `../members` (see the main README).
 
@@ -28,18 +35,23 @@ Options: `--smoke` (3 windows, B = 10), `--windows=1-20 --B=100 --starts=5 --cor
 | `R/datasets.R` | Designs, bounds and options of every member |
 | `R/members.R` | Fits and forecasts. Also reads the Python `.npz` files |
 | `R/score.R`, `R/ensembles.R` | WIS of the linear pool, JCF weights and the other rules |
-| `R/summarize.R` | Diebold-Mariano test, summary tables, plots, `run_dataset()` |
+| `R/summarize.R` | Diebold-Mariano and signed-rank tests, leave-one-out, summary tables, plots, `run_dataset()` |
+| `R/persistence.R` | Turning points and ranking persistence |
+| `R/simulation.R` | Tier A simulation |
 
 To add a member, write it with `ode_model()`, add it to `JCF_MODELS` and give its bounds in `R/datasets.R`.
 
-## Checks (27 Dec 2026)
+## Checks (31 Dec 2026)
 
-- **Weights and scores:** on the Python member fits, R gives the published scores to about 1e-12 (Ebola, measles, flu).
-- **Best fits, all 5,158:** the same in all but 8. In 5 (3 flu, 2 ILI Region 2) the published fit had stopped at a sum of squares 2 to 13 times too high,
+- **Weights and scores:** on the Python member fits, R gives the Python scores to about 1e-12 (Ebola, measles, flu).
+- **Summary and persistence tables:** from the same scores, equal to Python in all 11 datasets and 3 variants (to about 1e-15).
+- **Tier A simulation:** equal to Python to 12 digits in 4 test cases with the same random numbers. In the full run with other random numbers, all 72 median
+  ratios are on the same side of 1.
+- **Best fits, all 5,158:** the same in all but 8. In 5 (3 flu, 2 ILI Region 2) the Python fit had stopped at a sum of squares 2 to 13 times too high,
   in 2 (ILI Region 2, measles) 19% and 3% too high. In 1 (flu) R was 2% too high.
 - **Bootstrap:** on identical data for the measles Richards member (windows 10, 12 and 16), 4 to 16% of the Python refits stopped at a sum of squares
   more than 0.1% above R's. Its mean WIS is about 5% higher in R.
-- **Full runs, all 11 datasets:** WIS of JCF λ = 0 divided by JCF λ = 1 (geometric mean over windows, longest horizon), as R / published:
+- **Full runs, all 11 datasets:** WIS of JCF λ = 0 divided by JCF λ = 1 (geometric mean over windows, longest horizon), as R / Python:
 
 | Dataset | Windows | Models only | With baselines | Empirical flat baseline |
 | --- | --- | --- | --- | --- |
@@ -55,8 +67,8 @@ To add a member, write it with `ode_model()`, add it to `JCF_MODELS` and give it
 | Ebola Sierra Leone | 40 | 1.016 / 1.021 | 0.990 / 0.993 | 0.999 / 1.002 |
 | Mpox USA | 34 | 0.983 / 0.977 | 0.920 / 0.916 | 0.910 / 0.906 |
 
-  \* p < 0.05 (Diebold-Mariano) in both R and Python. No other entry is below 0.05 in either. The largest difference is 0.007.
-- **Random draws:** for mpox, the mean WIS of JCF λ = 0 is 4 to 5% higher in R. Most of it comes from the GLM in window 2, where the WIS depends strongly
-  on the seed: 540 to 705 in R (30 seeds, mean 626) and 517 to 675 in Python (12 seeds, mean 602). The published value is 516.
-
-Not included: ranking persistence, signed-rank and leave-one-out columns, Tier A simulation.
+  \* p < 0.05 (Diebold-Mariano) in both R and Python. No other entry is below 0.05 in either. The largest difference is 0.007 (0.011 over all horizons).
+- **Random seeds:** over five seeds the ratios vary by at most 0.012 and no entry of the table changes sides of 0.05 (`results/seeds.csv`). Measles, models only, at
+  h = 1 to 3 is the exception outside the table: p is 0.01 to 0.09 in R and 0.05 to 0.08 in Python.
+- **Mpox:** the mean WIS of JCF λ = 0 is 4 to 5% higher in R. Most of it comes from the GLM in window 2, where the WIS depends strongly
+  on the seed: 540 to 705 in R (30 seeds, mean 626) and 517 to 675 in Python (12 seeds, mean 602). The value in the Python run is 516.

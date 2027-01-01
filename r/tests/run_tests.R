@@ -36,4 +36,14 @@ D <- jcf_dataset("ebola")
 ok("flat baseline WIS equals Python (Ebola window 1, h = 1, 2)", {
   y <- load_series(D)[1:24, 2]; B <- baseline_forecast(y[1:20], 4, "flat_legacy", 6000, 1)
   near(score_draws(score_prep(B), rep(1 / 6000, 6000), y, 20, 4)$F$WIS[1:2], c(19.896521739130435, 24.563478260869566)) })
+
+# Published Python results in ../results: the summary and persistence tables from the same scores
+same <- function(a, b, cols) all(vapply(cols, function(k) isTRUE(all.equal(if (is.logical(a[[k]])) as.character(a[[k]]) else a[[k]], if (is.logical(a[[k]])) toupper(b[[k]]) else b[[k]], tolerance = 1e-9)), NA))
+pub <- function(x) read.csv(file.path("../results", paste0("measles_jal_withbase", x, ".csv")), na.strings = "")
+D <- jcf_dataset("measles_jal"); Tb <- pub("_scores"); S <- summarize_scores(D, Tb); P <- persistence(D, Tb)
+b <- pub("_summary"); b <- b[match(paste(S$h, S$method), paste(b$h, b$method)), ]
+ok("summary, signed-rank and leave-one-out equal Python", same(S, b, c("meanWIS", "gmean_ratio", "p_DM", "p_signrank", "loo_ratio_min", "loo_ratio_max", "loo_pDM_max")))
+ok("ranking persistence equals Python", same(P$windows, pub("_persistence_windows"), names(P$windows)) && same(P$summary, pub("_persistence_summary"), names(P$summary)[-1]))
+set.seed(1); x <- simulate_jcf(0.95, 0.3, 0, 50, n = 60); z <- simulate_jcf(0, 0.05, 0.9, 50, n = 60)
+ok("simulation: lambda = 0 helps when errors persist", x$ratio_lam0_lam1_h4 < 0.98 && abs(z$ratio_lam0_lam1_h4 - 1) < 0.03 && x$ratio_lam100_lam1_h4 == 1)
 cat("All tests passed\n")

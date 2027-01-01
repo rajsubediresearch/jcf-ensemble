@@ -1,0 +1,7 @@
+"dataset","group","nWindows","mean_rho","pct_stays_best","gmean_ratio_lam0_vs_lam1_H","pct_lam0_better_H","gmean_ratio_lam0_vs_lam1_s","spearman_rho_vs_gain","p_rho_vs_gain"
+"ebola","all",5,-0.1,40,1.0739548373717,0,1.0739548373717,0.153896752812773,0.804828816608063
+"ebola","phase=growth",0,NA,NA,NA,NA,NA,NA,NA
+"ebola","phase=turning",1,-1,0,1.00808281876321,0,1.00808281876321,NA,NA
+"ebola","phase=decline",4,0.125,50,1.0910847103127,0,1.0910847103127,NA,NA
+"ebola","stays_best",2,0.75,100,1.05009278460419,0,1.05009278460419,NA,NA
+"ebola","best_changes",3,-0.666666666666667,0,1.09016335958848,0,1.09016335958848,NA,NA

@@ -1,4 +1,8 @@
 members/
-results/
+results/*_scores.csv
+results/*_smoke*
+results/*_quick*
+results/*_seed[0-9]*
+results/*-log.txt
 Rplots.pdf
 .Rhistory
